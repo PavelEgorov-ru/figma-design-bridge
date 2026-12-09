@@ -47,7 +47,7 @@ export async function selectRoute(p, {list,probe,running=desktopRunning,launch=l
   if(candidates.length>1) return {status:"ambiguous",candidates};
   if(candidates.length===1 && !unavailable.length) {
     const context=candidates[0];
-    return {status:"local",server:"figma-email",matchedBy:context.fileKey?"fileKey":"fileName",...context};
+    return {status:"local",server:"figma-design",matchedBy:context.fileKey?"fileKey":"fileName",...context};
   }
   if(unavailable.length) return {status:"unresponsive",unavailable};
   if(files.length) return {status:"needs_plugin",files};

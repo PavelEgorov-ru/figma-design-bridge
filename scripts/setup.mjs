@@ -3,7 +3,7 @@ import {existsSync} from "node:fs";
 import {activeChannels, desktopRunning} from "../src/talk_to_figma_mcp/routing.mjs";
 
 const path = name => fileURLToPath(new URL("../" + name, import.meta.url));
-const port = Number(process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056);
+const port = Number(process.env.FIGMA_DESIGN_BRIDGE_PORT || process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056);
 const server = path("src/talk_to_figma_mcp/server.ts");
 
 async function prepare() {
@@ -44,15 +44,17 @@ export async function verifyFrame(call, input) {
   if (route.status!=="local") throw Error("Маршрут " + route.status + ". Проверьте файл, страницу, точное имя и запущенный плагин.");
   if (route.fileKey ? route.fileKey!==input.fileKey : !input.fileName || route.fileName!==input.fileName)
     throw Error("Не удалось подтвердить файл.");
+  if (!/^2\./.test(route.bridgeVersion || ""))
+    throw Error("Проверьте путь к manifest.json и перезапустите плагин Figma Design Bridge 2.x в нужном файле.");
   const {channel,session,fileName,pageName}=route;
   const {nodeId}=input;
-  const data=await call("get_email_structure",{channel,session,nodeId});
+  const data=await call("get_design_structure",{channel,session,nodeId});
   const root=data.layers?.[0];
   if (data.nodeId!==nodeId || root?.id!==nodeId || !root.visible ||
       ![root.width,root.height].every(n=>Number.isFinite(n)&&n>0))
     throw Error("Проверьте видимость, ID и размеры целевого слоя.");
   const scale=Math.min(1,256/Math.max(root.width,root.height));
-  const result=await call("export_email_assets",{channel,session,items:[{nodeId,format:"PNG",scale}]});
+  const result=await call("export_assets",{channel,session,items:[{nodeId,format:"PNG",scale}]});
   const image=result.images?.[0];
   const png=Buffer.from(image?.imageData || "","base64");
   if (result.images?.length!==1 || image?.nodeId!==nodeId || image.format!=="PNG" ||
@@ -65,14 +67,14 @@ export async function verifyFrame(call, input) {
 async function live(input) {
   let channels;
   try { channels=await activeChannels(port); }
-  catch { throw Error("Нет ответа от Figma Email Bridge на порту "+port+". Проверьте bun run socket."); }
-  if (!channels.length) throw Error("Запустите Figma Email Bridge на странице макета.");
+  catch { throw Error("Нет ответа от Figma Design Bridge на порту "+port+". Проверьте bun run socket."); }
+  if (!channels.length) throw Error("Запустите Figma Design Bridge на странице макета.");
   const {Client}=await import("@modelcontextprotocol/sdk/client/index.js");
   const {StdioClientTransport}=await import("@modelcontextprotocol/sdk/client/stdio.js");
-  const client=new Client({name:"figma-email-setup",version:"1.1.0"});
+  const client=new Client({name:"figma-design-setup",version:"2.0.0"});
   try {
     await client.connect(new StdioClientTransport({command:process.execPath,args:["run",server],
-      env:{FIGMA_EMAIL_BRIDGE_PORT:String(port)},stderr:"ignore"}));
+      env:{FIGMA_DESIGN_BRIDGE_PORT:String(port)},stderr:"ignore"}));
     const summary=await verifyFrame(async(name,args)=>{
       const result=await client.callTool({name,arguments:args});
       if (result.isError) throw Error("Ошибка "+name+". Проверьте подключение и доступ к фрейму.");

@@ -7,10 +7,21 @@ import WebSocket from "ws";
 const resolve = file => fileURLToPath(new URL("../src/"+file,import.meta.url));
 const readTools = ["get_channel_context","list_open_files","resolve_figma_route","get_full_node_data",
   "get_original_image","get_fonts","get_all_links","get_design_variables","get_email_structure",
-  "validate_email","compare_frames","export_multiple_nodes","export_email_assets","get_component_usage"];
-const writeTools = ["apply_frame_changes","copy_node_between_files"];
+  "validate_email","compare_frames","export_multiple_nodes","export_email_assets","get_component_usage",
+  "get_design_structure","validate_design","export_assets",
+  "get_document_info","get_selection","read_my_design","get_node_info","get_node_snapshot","get_nodes_info",
+  "get_local_components","get_styles","get_instance_overrides","get_reactions","get_annotations",
+  "scan_text_nodes","scan_nodes_by_types","export_node_as_image"];
+const writeTools = ["apply_frame_changes","copy_node_between_files",
+  "create_frame","create_rectangle","create_section","create_text","create_component_instance","clone_node",
+  "move_node","resize_node","set_parent","set_text_content","set_visibility","rename_node","set_fill_color",
+  "set_image_fill","set_stroke_color","set_corner_radius","set_layout_mode","set_padding","set_axis_align",
+  "set_layout_sizing","set_item_spacing","set_annotation","set_instance_overrides","set_multiple_text_contents",
+  "set_multiple_annotations","create_page","set_focus","set_selections","set_default_connector","create_connections",
+  "delete_node","delete_multiple_nodes","delete_node_in_frame","delete_nodes_in_frame","delete_annotation",
+  "delete_multiple_annotations","clear_annotations"];
 const relay = Bun.spawn([process.execPath,"run",resolve("socket.ts")],{
-  env:{...process.env,FIGMA_EMAIL_BRIDGE_PORT:"0"},stdout:"pipe",stderr:"inherit"
+  env:{...process.env,FIGMA_DESIGN_BRIDGE_PORT:"0"},stdout:"pipe",stderr:"inherit"
 });
 let plugin;
 try {
@@ -35,9 +46,16 @@ try {
       const {type,message} = JSON.parse(String(raw));
       if (type==="bridge-system") { clearTimeout(timer); resolve(); return; }
       const {id,command,params} = message;
-      assert.ok(["channel_context","probe_node","get_email_structure","export_email_assets"].includes(command));
-      const result = command==="channel_context" ?
-        {protocol:"figma-email-bridge-v1",channel,session,fileKey,pageId:"1:1",fileName:"Example",pageName:"Test"} :
+      assert.ok(["channel_context","probe_node","get_email_structure","export_email_assets","design_read","apply_frame_changes"].includes(command));
+      if(command==="apply_frame_changes"){
+        assert.equal(params.frameId,nodeId);
+        assert.equal(params.session,session);
+        assert.equal(params.changes[0].op,"create_frame");
+      }
+      const result = command==="design_read" ? {action:params.action,selection:[]} :
+        command==="apply_frame_changes" ? {verified:true,results:params.changes.map(c=>({op:c.op}))} :
+        command==="channel_context" ?
+        {protocol:"figma-email-bridge-v1",bridgeVersion:"2.0.0",channel,session,fileKey,pageId:"1:1",fileName:"Example",pageName:"Test"} :
         command==="get_email_structure" ?
         {nodeId,layers:[{id:nodeId,name:"Example",width:800,height:600,visible:true}]} :
         command==="export_email_assets" ?
@@ -61,8 +79,8 @@ try {
   for (const writable of [false,true]) {
     const transport = new StdioClientTransport({command:process.execPath,
       args:["run",resolve("talk_to_figma_mcp/server.ts"),...(writable?["--allow-write"]:[])],
-      env:{...process.env,FIGMA_EMAIL_BRIDGE_PORT:port},stderr:"pipe"});
-    const client = new Client({name:"bridge-doctor",version:"1.0.0"});
+      env:{...process.env,FIGMA_DESIGN_BRIDGE_PORT:port},stderr:"pipe"});
+    const client = new Client({name:"bridge-doctor",version:"2.0.0"});
     try {
       await client.connect(transport);
       const {tools}=await client.listTools();
@@ -71,12 +89,27 @@ try {
       const text=route.content[0].text;
       assert.ok(!route.isError,text);
       assert.equal(JSON.parse(text).session,session,text);
+      const selected=await client.callTool({name:"get_selection",arguments:{channel,session}});
+      assert.equal(JSON.parse(selected.content[0].text).action,"get_selection");
+      if(writable){
+        const args={channel,session,frameId:nodeId};
+        const changes=[{op:"create_frame",as:"sample",width:120,height:60},
+          {op:"create_text",parentId:"$sample",text:"Title",as:"label"},
+          {op:"move",nodeId:"$label",x:10,y:15}];
+        const created=await client.callTool({name:"create_frame",arguments:{...args,width:120,height:60}});
+        assert.ok(!created.isError,created.content[0].text);
+        const batch=await client.callTool({name:"apply_frame_changes",arguments:{...args,changes}});
+        assert.ok(!batch.isError,batch.content[0].text);
+        assert.equal(JSON.parse(batch.content[0].text).results.length,3);
+        const invalid=await client.callTool({name:"apply_frame_changes",arguments:{...args,changes:[{op:"delete",nodeId}]}});
+        assert.equal(invalid.isError,true);
+      }
       console.log("OK stdio tools/list ("+tools.length+"), local discovery, node probe");
     } finally { await client.close(); }
   }
   const probe=Bun.spawn([process.execPath,"run",resolve("../scripts/setup.mjs"),
     "https://www.figma.com/design/"+fileKey+"/Demo?node-id=1-2"],{
-    env:{...process.env,FIGMA_EMAIL_BRIDGE_PORT:port},stdout:"pipe",stderr:"inherit"});
+    env:{...process.env,FIGMA_DESIGN_BRIDGE_PORT:port},stdout:"pipe",stderr:"inherit"});
   const report=await new Response(probe.stdout).text();
   assert.equal(await probe.exited,0);
   const summary=JSON.parse(report);

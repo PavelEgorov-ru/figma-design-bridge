@@ -2,6 +2,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { registerDesignTools } from "./design.mjs";
 import { z } from "zod";
 import WebSocket from "ws";
 import { randomUUID as uuidv4 } from "node:crypto";
@@ -33,8 +34,8 @@ let currentChannel: string | null = null;
 
 // Create MCP server
 const server = new McpServer({
-  name: "figma-email-bridge",
-  version: "1.1.0",
+  name: "figma-design-bridge",
+  version: "2.0.0",
 });
 
 const allowWrite = process.argv.slice(2).includes("--allow-write");
@@ -56,28 +57,31 @@ async function contextFor(channel:string, session?:string) {
 }
 
 function backgroundTool(name:string, description:string, schema:z.ZodRawShape, run:(p:any)=>Promise<any>) {
-  server.tool(name,description,schema,async (p:any) => {
+  const handler=async (p:any) => {
     try {
       const result = await run(p);
       return {content:[{type:"text" as const,text:JSON.stringify(result)}],isError:result.verified === false};
     } catch (e) {
       return {content:[{type:"text" as const,text:String(e)}],isError:true};
     }
-  });
+  };
+  const names:Record<string,string>={get_email_structure:"get_design_structure",validate_email:"validate_design",export_email_assets:"export_assets"};
+  if(names[name])server.tool(names[name],description,schema,handler);
+  server.tool(name,names[name]?"Compatibility alias for "+names[name]:description,schema,handler);
 }
 
 backgroundTool("get_channel_context","Read plugin connection, file name and current page without switching the default channel.",
   {channel:channelId}, p => contextFor(p.channel));
 
 async function openFiles() {
-  const channels = await activeChannels(Number(process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056));
+  const channels = await activeChannels(Number(process.env.FIGMA_DESIGN_BRIDGE_PORT || process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056));
   const results = await Promise.allSettled(channels.map((c:string)=>contextFor(c)));
   const files:any[] = [], unavailable:string[] = [];
   results.forEach((v,i)=>v.status==="fulfilled" ? files.push(v.value) : unavailable.push(channels[i]));
   return {files,unavailable};
 }
 
-backgroundTool("list_open_files","List live Figma Email Bridge documents and pages, without reading their content or switching the joined channel.",{},openFiles);
+backgroundTool("list_open_files","List live Figma Design Bridge documents and pages, without reading their content or switching the joined channel.",{},openFiles);
 backgroundTool("resolve_figma_route","Choose a connection before work. Prefer a unique local plugin. If Desktop is closed, try opening it. Use figma-remote only for status remote. Never retry a write when switching.",
   {fileKey:z.string().regex(/^[A-Za-z0-9]{10,128}$/),fileName:z.string().min(1).optional(),
    pageId:exactId.optional(),nodeId:exactId.optional(),openDesktop:z.boolean().default(true)},
@@ -90,22 +94,7 @@ backgroundTool("resolve_figma_route","Choose a connection before work. Prefer a 
     return route;
   });
 
-const batchItem=z.discriminatedUnion("op",[
-  z.object({op:z.literal("text"),nodeId:exactId,text:z.string()} ).strict(),
-  z.object({op:z.literal("visible"),nodeId:exactId,visible:z.boolean()}).strict(),
-  z.object({op:z.literal("rename"),nodeId:exactId,name:z.string().min(1)}).strict(),
-  z.object({op:z.literal("fill"),nodeId:exactId,r:z.number().min(0).max(1),g:z.number().min(0).max(1),
-    b:z.number().min(0).max(1),a:z.number().min(0).max(1).optional()}).strict(),
-  z.object({op:z.literal("image"),nodeId:exactId,sourceId:exactId.optional(),imagePath:z.string().min(1).optional(),imageBase64:z.string().min(1).optional(),
-    scaleMode:z.enum(["FIT","FILL"]).optional()}).strict(),
-]);
-if (allowWrite) backgroundTool("apply_frame_changes","Apply up to 100 scoped changes in order. Image uses one of sourceId in the same frame, absolute local imagePath or imageBase64. Check verified, results and failedIndex. Never blindly replay.",
-  {...scopeSchema,changes:z.array(batchItem).min(1).max(100)},async p=>{
-    p.changes = await preparePhotos(p.changes);
-    if(JSON.stringify(p).length>12000000) throw Error("Batch too large");
-    return sendCommandToFigma("apply_frame_changes",p,50000,p.channel);
-  });
-
+registerDesignTools({tool:backgroundTool,send:sendCommandToFigma,write:allowWrite,route:routeSchema,id:exactId,preparePhotos});
 
 const emailRoot = {...routeSchema,nodeId:exactId};
 const exportItems = z.array(z.object({nodeId:exactId,format:z.enum(["PNG","JPG","SVG","PDF"]),
@@ -146,7 +135,7 @@ backgroundTool("export_email_assets","Export exact assets, or request live state
     const data:any = await sendCommandToFigma("export_email_assets",p,50000,p.channel);
     if (!p.stateOnly) return data;
     if (!Array.isArray(data.states) || data.states.length !== p.items.length)
-      throw Error("Missing export state. Restart the Figma Email Bridge plugin");
+      throw Error("Missing export state. Restart the Figma Design Bridge plugin");
     return {states:data.states.map((document:any,i:number)=>{
       if (!document || document.id !== p.items[i].nodeId) throw Error("Export state ID mismatch");
       return {nodeId:document.id,hash:createHash("sha256").update(JSON.stringify(document)).digest("hex")};
@@ -192,7 +181,7 @@ if (allowWrite) backgroundTool("copy_node_between_files","Rebuild editable layer
   });
 
 // Update the connectToFigma function
-function connectToFigma(port: number = Number(process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056)) {
+function connectToFigma(port: number = Number(process.env.FIGMA_DESIGN_BRIDGE_PORT || process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056)) {
   // If already connected, do nothing
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
     logger.info('Already connected to Figma');

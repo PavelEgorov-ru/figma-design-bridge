@@ -4,7 +4,7 @@ import {target,verifyFrame} from "../scripts/setup.mjs";
 
 const url="https://www.figma.com/design/abcdefghij/Test?node-id=11-22";
 const input=target(url);
-const route={status:"local",fileKey:input.fileKey,fileName:"Test",pageName:"Page",channel:"aaaabbbb",session:"s"};
+const route={status:"local",bridgeVersion:"2.0.0",fileKey:input.fileKey,fileName:"Test",pageName:"Page",channel:"aaaabbbb",session:"s"};
 const root={id:"11:22",visible:true,name:"Frame",width:800,height:2048};
 const data={nodeId:root.id,layers:[root]};
 const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
@@ -14,11 +14,11 @@ function mock(r=route,d=data,im=image) {
     if (name==="resolve_figma_route") return r;
     assert.equal(p.session,route.session);
     assert.equal(p.channel,route.channel);
-    if (name==="get_email_structure") {
+    if (name==="get_design_structure") {
       assert.equal(p.nodeId,root.id);
       return d;
     }
-    assert.equal(name,"export_email_assets");
+    assert.equal(name,"export_assets");
     assert.deepEqual(p.items,[{nodeId:root.id,format:"PNG",scale:0.125}]);
     return {images:[im]};
   };
@@ -32,7 +32,7 @@ test("frame link must have one exact target on Figma",()=>{
     assert.throws(()=>target(bad));
 });
 test("no reads after wrong, ambiguous, missing or unconfirmed file",async()=>{
-  for (const change of [{fileKey:"different123"},{fileKey:null},{status:"ambiguous"},{status:"needs_plugin"},{status:"remote"}]) {
+  for (const change of [{bridgeVersion:"1.1.0"},{bridgeVersion:undefined},{fileKey:"different123"},{fileKey:null},{status:"ambiguous"},{status:"needs_plugin"},{status:"remote"}]) {
     let count=0;
     await assert.rejects(verifyFrame(async()=>{ count++;return {...route,...change}; },input));
     assert.equal(count,1);

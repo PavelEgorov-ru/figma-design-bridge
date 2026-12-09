@@ -9,6 +9,7 @@ test("the plugin blocks writes until opted in and resets permission on reconnect
   const html = readFileSync(new URL("ui.html",base),"utf8");
   const manifest = JSON.parse(readFileSync(new URL("manifest.json",base),"utf8"));
   const elements={"#write":{checked:false,disabled:true},"#retry":{},"#status":{}};
+  for(const id of ["#accept","#cancel","#removal","#details"]) elements[id]={hidden:true};
   const calls=[], packets=[];
   let socket;
   class WebSocket {
@@ -35,7 +36,7 @@ test("the plugin blocks writes until opted in and resets permission on reconnect
   assert.match(calls[0].route.nonce,/^[a-f0-9]{32}$/);
   receive({result:"Connected"},"bridge-system");
   assert.equal(elements["#write"].disabled,false);
-  for(const command of ["apply_frame_changes","email_unpack"]){
+  for(const command of ["apply_frame_changes","email_unpack","design_write","design_delete","unknown"]){
     receive({command,id:command});
     assert.match(packets.at(-1).message.error,/Enable edits/);
     assert.equal(calls.length,1);
@@ -50,6 +51,15 @@ test("the plugin blocks writes until opted in and resets permission on reconnect
   elements["#write"].checked=true;
   receive({command:"apply_frame_changes",id:"write"});
   assert.equal(calls.at(-1).command,"apply_frame_changes");
+  window.onmessage({source:parent,data:{pluginMessage:{type:"confirm-removal",token:2,summary:"Remove node 1:2?"}}});
+  assert.equal(elements["#removal"].hidden,false);
+  assert.equal(elements["#details"].textContent,"Remove node 1:2?");
+  elements["#cancel"].onclick();
+  assert.equal(calls.at(-1).accepted,false);
+  window.onmessage({source:parent,data:{pluginMessage:{type:"confirm-removal",token:3,summary:"Remove?"}}});
+  elements["#accept"].onclick();
+  assert.equal(calls.at(-1).accepted,true);
+  assert.equal(calls.at(-1).token,3);
   socket.close();
   assert.equal(elements["#write"].checked,false);
   assert.equal(elements["#write"].disabled,true);
@@ -60,7 +70,7 @@ test("the plugin blocks writes until opted in and resets permission on reconnect
 });
 
 test("both clients resolve the shared instructions",()=>{
-  for (const name of ["figma-email-read","figma-email-edit","figma-email-setup"]) {
+  for (const name of ["figma-design-read","figma-design-edit","figma-design-setup","figma-design-banner"]) {
     const wrapper = new URL("../.agents/skills/"+name+"/SKILL.md",import.meta.url);
     const reference=readFileSync(wrapper,"utf8").match(/\]\(([^)]+SKILL\.md)\)/)[1];
     const full=readFileSync(new URL(reference,wrapper),"utf8");

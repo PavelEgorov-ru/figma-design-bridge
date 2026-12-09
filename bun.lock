@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "cursor-talk-to-figma-mcp",
+      "name": "figma-design-bridge",
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
         "ws": "8.23.1",

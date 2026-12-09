@@ -5,11 +5,13 @@
 body{margin:20px;font:13px/1.5 system-ui;color:#222}h1{font-size:17px}p{margin:10px 0}
 label{display:block;font-weight:600}small{color:#555}button{padding:5px 12px;margin-top:12px}
 </style>
-<h1>Figma Email Bridge</h1>
+<h1>Figma Design Bridge</h1>
 <p id="status" role="status">Подключение…</p>
 <label><input id="write" type="checkbox" disabled> Разрешить правки</label>
 <small>Только для текущего подключения. Оставьте окно открытым.</small><br>
 <button id="retry" disabled>Подключиться снова</button>
+<section id="removal" hidden><pre id="details" style="white-space:pre-wrap;overflow:auto;max-height:88px;margin:6px 0"></pre>
+<button id="cancel">Отмена</button> <button id="accept">Удалить</button></section>
 <script>
 const statusLine = document.querySelector("#status");
 const write = document.querySelector("#write");
@@ -23,6 +25,17 @@ function connect() {
   const post = pluginMessage => parent.postMessage({pluginMessage},"*");
   const send = obj => socket.send(JSON.stringify({channel,...obj}));
   const answer = (id,fields) => send({type:"bridge-message",id,message:{id,...fields}});
+  const pane=document.querySelector("#removal");
+  let token=null;
+  const decide=accepted=>{
+    if(token===null)return;
+    post({type:"removal-decision",token,accepted:accepted && write.checked && socket.readyState===WebSocket.OPEN});
+    token=null;
+    pane.hidden=true;
+  };
+  document.querySelector("#accept").onclick=()=>decide(true);
+  document.querySelector("#cancel").onclick=()=>decide(false);
+  write.onchange=()=>{if(!write.checked)decide(false);};
   const deadline = setTimeout(()=>socket.close(), 5000);
   socket.onopen = () => {
     post({type:"background-route",route:{channel,nonce}});
@@ -30,6 +43,7 @@ function connect() {
   };
   socket.onclose = () => {
     clearTimeout(deadline);
+    decide(false);
     write.checked = false;
     write.disabled = true;
     retry.disabled = false;
@@ -46,14 +60,26 @@ function connect() {
       return;
     }
     if (data.type !== "bridge-broadcast" || !msg.id || !msg.command) return;
-    if (["email_unpack","apply_frame_changes"].includes(msg.command) && !write.checked)
+    const readOnly=["probe_node","get_full_node_data","get_original_image","get_fonts","get_all_links",
+      "get_design_variables","get_email_structure","validate_email","compare_frames","export_multiple_nodes",
+      "export_email_assets","channel_context","email_pack","design_read"];
+    if (!readOnly.includes(msg.command) && (!write.checked || write.disabled))
       return answer(msg.id,{error:"Enable edits in the target plugin window first"});
     pending.add(msg.id);
     post({type:"execute-command",id:msg.id,command:msg.command,params:msg.params});
   };
   window.onmessage = event => {
     const msg = event.data?.pluginMessage;
-    if (event.source !== parent || !msg || !pending.delete(msg.id) || socket.readyState !== WebSocket.OPEN) return;
+    if (event.source !== parent || !msg || socket.readyState !== WebSocket.OPEN) return;
+    if(msg.type==="confirm-removal") {
+      token=msg.token;
+      if(!write.checked || write.disabled)return decide(false);
+      document.querySelector("#details").textContent=msg.summary;
+      pane.hidden=false;
+      return;
+    }
+    if(msg.type==="dismiss-removal" && msg.token===token){token=null;pane.hidden=true;return;}
+    if(!pending.delete(msg.id))return;
     if (msg.type === "command-result") answer(msg.id,{result:msg.result});
     else answer(msg.id,{error:msg.error || "Unexpected plugin reply"});
   };

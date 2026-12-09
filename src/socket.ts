@@ -3,7 +3,7 @@ import type {ServerWebSocket} from "bun";
 type Peer = ServerWebSocket<{browser:boolean, plugin?:string, joined:Set<string>}>;
 const plugins = new Map<string,Peer>();
 const pending = new Map<string,{requester:Peer,plugin:Peer,expires:number}>();
-const port = Number(process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056);
+const port = Number(process.env.FIGMA_DESIGN_BRIDGE_PORT || process.env.FIGMA_EMAIL_BRIDGE_PORT || 3056);
 const forbidden = () => new Response("Forbidden", {status:403});
 
 function receive(ws:Peer, raw:string | Buffer) {
@@ -59,7 +59,7 @@ const server = Bun.serve({
     if (url.pathname !== "/" || (origin !== null && !["null","https://www.figma.com","https://figma.com"].includes(origin)))
       return forbidden();
     if (server.upgrade(req,{data:{browser:origin !== null,joined:new Set<string>()}})) return;
-    return new Response("Figma Email Bridge");
+    return new Response("Figma Design Bridge");
   },
   websocket:{
     maxPayloadLength:32*1024*1024,
@@ -75,4 +75,4 @@ const server = Bun.serve({
     },
   },
 });
-console.log("Figma Email Bridge at 127.0.0.1:" + server.port);
+console.log("Figma Design Bridge at 127.0.0.1:" + server.port);
