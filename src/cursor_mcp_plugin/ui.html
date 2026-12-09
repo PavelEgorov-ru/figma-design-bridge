@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<style>
+body{margin:20px;font:13px/1.5 system-ui;color:#222}h1{font-size:17px}p{margin:10px 0}
+label{display:block;font-weight:600}small{color:#555}button{padding:5px 12px;margin-top:12px}
+</style>
+<h1>Figma Email Bridge</h1>
+<p id="status" role="status">Подключение…</p>
+<label><input id="write" type="checkbox" disabled> Разрешить правки</label>
+<small>Только для текущего подключения. Оставьте окно открытым.</small><br>
+<button id="retry" disabled>Подключиться снова</button>
+<script>
+const statusLine = document.querySelector("#status");
+const write = document.querySelector("#write");
+const retry = document.querySelector("#retry");
+const randomHex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,"0")).join("");
+function connect() {
+  retry.disabled = true;
+  statusLine.textContent = "Подключение…";
+  const socket = new WebSocket("ws://localhost:3056");
+  const channel = randomHex(4), nonce = randomHex(16), pending = new Set();
+  const post = pluginMessage => parent.postMessage({pluginMessage},"*");
+  const send = obj => socket.send(JSON.stringify({channel,...obj}));
+  const answer = (id,fields) => send({type:"bridge-message",id,message:{id,...fields}});
+  const deadline = setTimeout(()=>socket.close(), 5000);
+  socket.onopen = () => {
+    post({type:"background-route",route:{channel,nonce}});
+    send({type:"bridge-join",role:"figma-plugin"});
+  };
+  socket.onclose = () => {
+    clearTimeout(deadline);
+    write.checked = false;
+    write.disabled = true;
+    retry.disabled = false;
+    statusLine.textContent = "Нет связи. Запустите bun run socket.";
+    pending.clear();
+  };
+  socket.onmessage = event => {
+    const data = JSON.parse(event.data), msg = data.message;
+    if (data.channel !== channel || !msg) return;
+    if (data.type === "bridge-system" && msg.result) {
+      clearTimeout(deadline);
+      statusLine.textContent = "Подключено · канал " + channel;
+      write.disabled = false;
+      return;
+    }
+    if (data.type !== "bridge-broadcast" || !msg.id || !msg.command) return;
+    if (["email_unpack","apply_frame_changes"].includes(msg.command) && !write.checked)
+      return answer(msg.id,{error:"Enable edits in the target plugin window first"});
+    pending.add(msg.id);
+    post({type:"execute-command",id:msg.id,command:msg.command,params:msg.params});
+  };
+  window.onmessage = event => {
+    const msg = event.data?.pluginMessage;
+    if (event.source !== parent || !msg || !pending.delete(msg.id) || socket.readyState !== WebSocket.OPEN) return;
+    if (msg.type === "command-result") answer(msg.id,{result:msg.result});
+    else answer(msg.id,{error:msg.error || "Unexpected plugin reply"});
+  };
+}
+retry.onclick = connect;
+connect();
+</script>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "Figma Email Bridge",
+  "id": "figma-email-bridge-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": [
+    "figma"
+  ],
+  "permissions": [],
+  "networkAccess": {
+    "allowedDomains": [
+      "ws://localhost:3056"
+    ],
+    "reasoning": "Only the local WebSocket bridge on this device.",
+    "devAllowedDomains": [
+      "ws://localhost:3056"
+    ]
+  },
+  "documentAccess": "dynamic-page"
+}

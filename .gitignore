@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+.local/
+*.log
+*.tmp
+*.session
+*.tsbuildinfo
+.DS_Store
+.vscode/
+.idea/
+dist/
+coverage/
+figma-delete-grants.json
+.mcp.json
+.claude/settings*.json
+.codex/
