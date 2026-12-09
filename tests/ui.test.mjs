@@ -60,7 +60,7 @@ test("the plugin blocks writes until opted in and resets permission on reconnect
 });
 
 test("both clients resolve the shared instructions",()=>{
-  for (const name of ["figma-email-read","figma-email-edit"]) {
+  for (const name of ["figma-email-read","figma-email-edit","figma-email-setup"]) {
     const wrapper = new URL("../.agents/skills/"+name+"/SKILL.md",import.meta.url);
     const reference=readFileSync(wrapper,"utf8").match(/\]\(([^)]+SKILL\.md)\)/)[1];
     const full=readFileSync(new URL(reference,wrapper),"utf8");

@@ -34,7 +34,7 @@ let currentChannel: string | null = null;
 // Create MCP server
 const server = new McpServer({
   name: "figma-email-bridge",
-  version: "1.0.0",
+  version: "1.1.0",
 });
 
 const allowWrite = process.argv.slice(2).includes("--allow-write");

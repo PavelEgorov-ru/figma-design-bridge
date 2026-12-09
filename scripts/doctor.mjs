@@ -35,9 +35,13 @@ try {
       const {type,message} = JSON.parse(String(raw));
       if (type==="bridge-system") { clearTimeout(timer); resolve(); return; }
       const {id,command,params} = message;
-      assert.ok(["channel_context","probe_node"].includes(command));
+      assert.ok(["channel_context","probe_node","get_email_structure","export_email_assets"].includes(command));
       const result = command==="channel_context" ?
         {protocol:"figma-email-bridge-v1",channel,session,fileKey,pageId:"1:1",fileName:"Example",pageName:"Test"} :
+        command==="get_email_structure" ?
+        {nodeId,layers:[{id:nodeId,name:"Example",width:800,height:600,visible:true}]} :
+        command==="export_email_assets" ?
+        {images:[{nodeId,format:"PNG",imageData:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="}]} :
         {present:params.session===session && params.nodeId===nodeId,id:params.nodeId};
       plugin.send(JSON.stringify({type:"bridge-message",id,channel,message:{id,result}}));
     });
@@ -70,6 +74,15 @@ try {
       console.log("OK stdio tools/list ("+tools.length+"), local discovery, node probe");
     } finally { await client.close(); }
   }
+  const probe=Bun.spawn([process.execPath,"run",resolve("../scripts/setup.mjs"),
+    "https://www.figma.com/design/"+fileKey+"/Demo?node-id=1-2"],{
+    env:{...process.env,FIGMA_EMAIL_BRIDGE_PORT:port},stdout:"pipe",stderr:"inherit"});
+  const report=await new Response(probe.stdout).text();
+  assert.equal(await probe.exited,0);
+  const summary=JSON.parse(report);
+  assert.equal(summary.nodeId,nodeId);
+  assert.ok(summary.pngBytes>0 && !report.includes("imageData"));
+  console.log("OK simulated frame read and PNG export");
   console.log("OK isolated relay. No real Figma document accessed.");
 } finally {
   plugin?.close();

@@ -1,6 +1,6 @@
 {
   "name": "figma-email-bridge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local MCP bridge for Figma email layouts",
   "private": true,
   "license": "MIT",
@@ -8,6 +8,7 @@
   "scripts": {
     "socket": "bun run src/socket.ts",
     "start": "bun run src/talk_to_figma_mcp/server.ts",
+    "setup": "bun run scripts/setup.mjs",
     "doctor": "bun run scripts/doctor.mjs",
     "test": "node --test tests/*.test.mjs"
   },

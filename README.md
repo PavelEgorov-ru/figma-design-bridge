@@ -4,6 +4,20 @@
 
 Для работы нужны открытый файл, запущенный плагин и права на макет. Ключ Figma REST API, Desktop MCP и Remote MCP не требуются. Мост сам не собирает HTML, не публикует изображения и не отправляет письма.
 
+## Настройка с агентом
+
+Откройте репозиторий в Claude Code или Codex. Если вы работаете из другого проекта, укажите агенту путь к [навыку настройки](.claude/skills/figma-email-setup/SKILL.md) в локальной копии.
+
+> Настрой Figma Email Bridge для этого проекта по навыку figma-email-setup. Проведи меня через импорт плагина в Figma Desktop, проверь чтение фрейма и экспорт PNG. Оставь запись выключенной.
+
+Без аргументов `bun run setup` устанавливает зависимости, проверяет комплект и показывает путь к манифесту. Тест использует имитацию Figma. После запуска моста и плагина в каталоге комплекта выполните команду с настоящей ссылкой вместо шаблона.
+
+```sh
+bun run setup "<ссылка на фрейм Figma Design>"
+```
+
+Если Figma скрывает ключ, добавьте вторым аргументом точное имя файла в кавычках. Проверка читает только указанный фрейм и запрашивает его уменьшенный PNG. В ответе будут имя файла, страница, ID, название, размеры и число байтов PNG. Изображение остаётся в памяти. Команда запускает отдельный MCP-процесс. В своём клиенте также проверьте доступность `figma-email` по инструкции ниже.
+
 ## Установка
 
 Понадобятся [Git](https://git-scm.com/downloads), [Bun](https://bun.sh/docs/installation) и [Figma Desktop](https://www.figma.com/downloads/). Для запуска модульных тестов нужен также Node.js 22 или новее. Ниже пример для PowerShell. Вместо `C:/tools` можно выбрать любую папку.
@@ -11,8 +25,7 @@
 ```powershell
 git clone https://github.com/PavelEgorov-ru/figma-email-bridge.git C:/tools/figma-email-bridge
 cd C:/tools/figma-email-bridge
-bun install --frozen-lockfile --ignore-scripts
-bun run doctor
+bun run setup
 bun run socket
 ```
 
@@ -49,6 +62,7 @@ args = ["run", "C:/tools/figma-email-bridge/src/talk_to_figma_mcp/server.ts"]
 
 При работе в этом репозитории инструкции уже лежат на месте. Чтобы использовать их в другом проекте, скопируйте в его корень перечисленные каталоги, сохраняя относительные пути. Сначала сравните одноимённые папки, если они уже существуют.
 
+- [Навык настройки Claude Code](.claude/skills/figma-email-setup/SKILL.md) и [его точка входа для Codex](.agents/skills/figma-email-setup/SKILL.md) помогают при установке и диагностике.
 - [`.claude/skills/figma-email-read/`](.claude/skills/figma-email-read/SKILL.md) содержит основную инструкцию по проверке и экспорту.
 - [`.claude/skills/figma-email-edit/`](.claude/skills/figma-email-edit/SKILL.md) содержит основную инструкцию по правкам и копированию.
 - Для Codex добавьте также [`.agents/skills/figma-email-read/`](.agents/skills/figma-email-read/SKILL.md) и [`.agents/skills/figma-email-edit/`](.agents/skills/figma-email-edit/SKILL.md). Они открывают соответствующие инструкции из `.claude/skills`.
