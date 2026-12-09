@@ -1,5 +1,7 @@
 # Figma Email Bridge
 
+Независимый инструмент на основе [Cursor Talk to Figma MCP](https://github.com/grab/cursor-talk-to-figma-mcp/tree/ddd90f3a6d454ea0b2fc29f1b084f50fd062b880). [Лицензия MIT](LICENSE).
+
 **16 правок одним запросом. Восемь готовых карточек одной выгрузкой. Несколько файлов Figma в одном чате.**
 
 Figma Email Bridge связывает Figma Desktop с Claude Code или Codex. Вы описываете задачу в чате, а агент находит нужные макеты по ссылкам, вносит согласованные изменения и проверяет результат.
@@ -106,7 +108,3 @@ https://github.com/PavelEgorov-ru/figma-email-bridge
 Локальные команды Bridge не используют квоты официального MCP и REST API. Для [официального MCP](https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/) и [REST API](https://developers.figma.com/docs/rest-api/rate-limits/) Figma устанавливает отдельные лимиты запросов. Большинство команд официального MCP не расходуют AI-кредиты Figma. За генерацию изображений Figma списывает кредиты. При любом подключении передавайте агенту только разрешённые материалы.
 
 Подробнее у Figma — [инструменты Desktop и Remote MCP](https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts/), [сравнение Plugin API и REST API](https://developers.figma.com/compare-apis/), [экспорт изображений](https://developers.figma.com/docs/rest-api/file-endpoints/) и [комментарии](https://developers.figma.com/docs/rest-api/comments-endpoints/).
-
----
-
-Независимый инструмент на основе [Cursor Talk to Figma MCP](https://github.com/grab/cursor-talk-to-figma-mcp/tree/ddd90f3a6d454ea0b2fc29f1b084f50fd062b880). [Лицензия MIT](LICENSE).
