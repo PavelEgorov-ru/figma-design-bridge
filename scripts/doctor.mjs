@@ -55,7 +55,7 @@ try {
       const result = command==="design_read" ? {action:params.action,selection:[]} :
         command==="apply_frame_changes" ? {verified:true,results:params.changes.map(c=>({op:c.op}))} :
         command==="channel_context" ?
-        {protocol:"figma-email-bridge-v1",bridgeVersion:"2.0.0",channel,session,fileKey,pageId:"1:1",fileName:"Example",pageName:"Test"} :
+        {protocol:"figma-email-bridge-v1",bridgeVersion:"2.0.1",channel,session,fileKey,pageId:"1:1",fileName:"Example",pageName:"Test"} :
         command==="get_email_structure" ?
         {nodeId,layers:[{id:nodeId,name:"Example",width:800,height:600,visible:true}]} :
         command==="export_email_assets" ?
@@ -80,7 +80,7 @@ try {
     const transport = new StdioClientTransport({command:process.execPath,
       args:["run",resolve("talk_to_figma_mcp/server.ts"),...(writable?["--allow-write"]:[])],
       env:{...process.env,FIGMA_DESIGN_BRIDGE_PORT:port},stderr:"pipe"});
-    const client = new Client({name:"bridge-doctor",version:"2.0.0"});
+    const client = new Client({name:"bridge-doctor",version:"2.0.1"});
     try {
       await client.connect(transport);
       const {tools}=await client.listTools();

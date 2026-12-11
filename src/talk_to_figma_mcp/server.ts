@@ -35,7 +35,7 @@ let currentChannel: string | null = null;
 // Create MCP server
 const server = new McpServer({
   name: "figma-design-bridge",
-  version: "2.0.0",
+  version: "2.0.1",
 });
 
 const allowWrite = process.argv.slice(2).includes("--allow-write");

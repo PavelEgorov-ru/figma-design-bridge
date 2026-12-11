@@ -9,23 +9,25 @@ figma.ui.onmessage = async (msg) => {
       if(approval) approval.finish(false);
       backgroundRoute = msg.route;
       break;
-    case "execute-command":
+    case "execute-command": {
+      const route = backgroundRoute;
       // Execute commands received from UI (which gets them from WebSocket)
       try {
         const result = await handleCommand(msg.command, msg.params);
-        figma.ui.postMessage({
+        replyToUI({
           type: "command-result",
           id: msg.id,
           result,
-        });
+        },route);
       } catch (error) {
-        figma.ui.postMessage({
+        replyToUI({
           type: "command-error",
           id: msg.id,
           error: error.message || String(error),
-        });
+        },route);
       }
       break;
+    }
   }
 };
 
@@ -150,6 +152,10 @@ async function exportNodeAsImage(params, resolvedNode) {
 
 let backgroundRoute = null;
 
+function replyToUI(message,route) {
+  figma.ui.postMessage(Object.assign({nonce:route && route.nonce},message));
+}
+
 const backgroundVersion = "figma-email-bridge-v1";
 
 const knownLibraryComponents = new Map();
@@ -175,7 +181,7 @@ async function resolveLibraryComponent(key) {
 function channelContext() {
   if (!backgroundRoute) throw new Error("Reconnect the development plugin");
   const page = figma.currentPage;
-  return { bridgeVersion:"2.0.0", protocol: backgroundVersion, channel: backgroundRoute.channel,
+  return { bridgeVersion:"2.0.1", protocol: backgroundVersion, channel: backgroundRoute.channel,
     session: backgroundRoute.nonce + "/" + page.id, fileName: figma.root.name,
     fileKey: figma.fileKey || null, pageId: page.id, pageName: page.name };
 }
@@ -839,17 +845,18 @@ let approvalCounter=0;
 function askRemoval(summary) {
   if(approval)throw Error("Another removal is awaiting confirmation");
   return new Promise((resolve,reject)=>{
+    const route=backgroundRoute;
     const token=++approvalCounter;
     const finish=accepted=>{
       clearTimeout(timer);
       approval=null;
-      figma.ui.postMessage({type:"dismiss-removal",token});
+      replyToUI({type:"dismiss-removal",token},route);
       if(accepted)resolve();
       else reject(Error("Removal cancelled or expired"));
     };
     const timer=setTimeout(()=>finish(false),35000);
     approval={token,finish};
-    figma.ui.postMessage({type:"confirm-removal",summary,token});
+    replyToUI({type:"confirm-removal",summary,token},route);
   });
 }
 

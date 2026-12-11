@@ -4,7 +4,7 @@ import {webcrypto} from "node:crypto";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 
-test("the plugin blocks writes until opted in and resets permission on reconnect",()=>{
+for (const nested of [false,true]) test("plugin replies and edit permissions in "+(nested?"nested":"direct")+" Figma windows",async()=>{
   const base = new URL("../src/cursor_mcp_plugin/",import.meta.url);
   const html = readFileSync(new URL("ui.html",base),"utf8");
   const manifest = JSON.parse(readFileSync(new URL("manifest.json",base),"utf8"));
@@ -21,7 +21,8 @@ test("the plugin blocks writes until opted in and resets permission on reconnect
     send(data) { packets.push(JSON.parse(data)); }
     close() { this.onclose(); }
   }
-  const window={},parent={postMessage({pluginMessage}){calls.push(pluginMessage)}};
+  const parent={postMessage({pluginMessage}){calls.push(pluginMessage)}};
+  const window={top:nested?{}:parent};
   vm.runInNewContext(html.match(/<script>([\s\S]+?)<\/script>/)[1],{
     crypto:webcrypto,WebSocket,document:{querySelector:selector=>elements[selector]},
     parent,window,setTimeout,clearTimeout
@@ -43,15 +44,34 @@ test("the plugin blocks writes until opted in and resets permission on reconnect
   }
   receive({command:"channel_context",id:"read"});
   assert.equal(calls.at(-1).command,"channel_context");
-  const data={pluginMessage:{type:"command-result",id:"read",result:"OK"}};
+  const replies=[];
+  const figma={showUI(){},on(){},ui:{postMessage:reply=>replies.push(reply)},
+    currentPage:{id:"1:2",name:"Page"},root:{name:"Example"}};
+  vm.runInNewContext(readFileSync(new URL("code.js",base),"utf8"),{figma,__html__:"",setTimeout,clearTimeout});
+  await figma.ui.onmessage(calls[0]);
+  await figma.ui.onmessage(calls.at(-1));
+  const data={pluginMessage:replies.at(-1)};
+  const before=packets.length;
   window.onmessage({source:{},data});
-  assert.notEqual(packets.at(-1).id,"read");
-  window.onmessage({source:parent,data});
-  assert.equal(packets.at(-1).message.result,"OK");
+  assert.equal(packets.length,before);
+  if(nested){
+    window.onmessage({source:window.top,data:{pluginMessage:{...data.pluginMessage,nonce:"old-session"}}});
+    assert.equal(packets.length,before);
+  }
+  window.onmessage({source:window.top,data});
+  assert.equal(packets.length,before+1);
+  assert.equal(packets.at(-1).message.result.pageId,"1:2");
+  window.onmessage({source:window.top,data});
+  assert.equal(packets.length,before+1);
+  receive({command:"probe_node",id:"missing-session"});
+  await figma.ui.onmessage(calls.at(-1));
+  assert.equal(replies.at(-1).type,"command-error");
+  window.onmessage({source:window.top,data:{pluginMessage:replies.at(-1)}});
+  assert.equal(packets.at(-1).message.error,replies.at(-1).error);
   elements["#write"].checked=true;
   receive({command:"apply_frame_changes",id:"write"});
   assert.equal(calls.at(-1).command,"apply_frame_changes");
-  window.onmessage({source:parent,data:{pluginMessage:{type:"confirm-removal",token:2,summary:"Remove node 1:2?"}}});
+  window.onmessage({source:window.top,data:{pluginMessage:{nonce:calls[0].route.nonce,type:"confirm-removal",token:2,summary:"Remove node 1:2?"}}});
   assert.equal(elements["#removal"].hidden,false);
   assert.equal(elements["#details"].textContent,"Remove node 1:2?");
   elements["#cancel"].onclick();

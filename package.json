@@ -1,6 +1,6 @@
 {
   "name": "figma-design-bridge",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Check, export and edit Figma designs with Claude Code or Codex",
   "private": true,
   "license": "MIT",

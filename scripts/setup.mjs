@@ -71,7 +71,7 @@ async function live(input) {
   if (!channels.length) throw Error("Запустите Figma Design Bridge на странице макета.");
   const {Client}=await import("@modelcontextprotocol/sdk/client/index.js");
   const {StdioClientTransport}=await import("@modelcontextprotocol/sdk/client/stdio.js");
-  const client=new Client({name:"figma-design-setup",version:"2.0.0"});
+  const client=new Client({name:"figma-design-setup",version:"2.0.1"});
   try {
     await client.connect(new StdioClientTransport({command:process.execPath,args:["run",server],
       env:{FIGMA_DESIGN_BRIDGE_PORT:String(port)},stderr:"ignore"}));

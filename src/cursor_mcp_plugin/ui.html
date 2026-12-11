@@ -70,7 +70,10 @@ function connect() {
   };
   window.onmessage = event => {
     const msg = event.data?.pluginMessage;
-    if (event.source !== parent || !msg || socket.readyState !== WebSocket.OPEN) return;
+    if (!msg || socket.readyState !== WebSocket.OPEN) return;
+    // Figma Desktop can deliver replies from its top window through a nested iframe.
+    const fromNestedHost = event.source === window.top && msg.nonce === nonce;
+    if (event.source !== parent && !fromNestedHost) return;
     if(msg.type==="confirm-removal") {
       token=msg.token;
       if(!write.checked || write.disabled)return decide(false);
